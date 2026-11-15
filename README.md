@@ -26,9 +26,18 @@ How to install and use it: [docs/INSTALL.md](docs/INSTALL.md).
 
 ## What it does
 
-- Browse, search and filter every player, member of staff and club.
+- Browse, search and filter every player, member of staff and club; clubs by nation, league
+  and reputation.
+- Opens on **My club**: the club you manage, its money, who needs a look (the injured, the
+  banned, low morale, the tired, unrest, contracts about to end) and the actions on the whole
+  team one click away. With no club of your own, pick one to follow.
+- Find anyone from anywhere: **Ctrl+K** (**⌘K** on macOS) opens one search over players, staff,
+  clubs and the app's commands. The tabs (Ctrl+1 to 6), the list's search (Ctrl+F), Edit
+  (Ctrl+E), Apply (Ctrl+S) and Reload data (Ctrl+R) have shortcuts too, with ⌘ on macOS.
 - Edit attributes, abilities, positions, personality, traits, contracts with their bonuses and
   clauses, reputation, finances, stadiums and more.
+- Extend a player's or a member of staff's contract by five years in one click; the mass edit adds
+  years to many contracts at once.
 - Heal injuries, lift bans, remove unhappiness, prevent retirement, raise morale and fitness,
   max out attributes, set captains, for one player or a whole team.
 - Freeze a player's attributes, energy and match sharpness, a whole team's from its squad
@@ -36,15 +45,22 @@ How to install and use it: [docs/INSTALL.md](docs/INSTALL.md).
   again when you connect to that save another time.
 - Rename a stadium. The game takes stadium names from its database each time it loads a save,
   so the app gives the new name back whenever it does, while the app is open.
+- Rename a player: first, last, common and full name. The game keeps names in its saves, so a
+  new name stays once you save.
 - Transfer, swap or release players, sign free agents, and move staff between clubs in their
   own job or another (doctors, analysts and directors of football too), or sign staff who have
   no club.
 - Mass edit many at once, with a preview; undo any change.
-- Export the player list, with its search and filters, to CSV or JSON for a spreadsheet or
-  your own tools: attributes, positions, personality, contract and more, with the in-game date.
+- Export the player, staff or club list, with its search and filters, to CSV or JSON for a
+  spreadsheet or your own tools: attributes, positions, personality, contracts, club finances
+  and more, with the in-game date.
 - Checks how it reads the game before it writes, and stays read-only on a version of FM27 it
   has not been checked with yet.
-- English, Turkish, Spanish, Indonesian and French; logos, flags and faces from your graphics packs.
+- Notices when the game loads a save or goes back to its main menu, and then changes nothing,
+  freezes included, until you reload the data.
+- English, Turkish, Spanish, German, French, Indonesian, Italian, Japanese, Korean, Russian and
+  Simplified Chinese;
+  logos, flags and faces from your graphics packs.
 - Updates itself on Windows and macOS: one click downloads and installs a new version.
 
 The game shows a change once you press **Continue** in FM.
@@ -66,8 +82,9 @@ A first pull request can be small: a typo, a clearer sentence, one translated sc
   [Discussions](https://github.com/tozmoz/FMLibreEditor/discussions).
 - **Work on the interface without the game:** `npm run dev` in `app/` opens it in a browser with
   made-up players (React + TypeScript).
-- **Translate:** the app speaks English, Turkish, Spanish, Indonesian and French; another language is one file,
-  see [CONTRIBUTING.md](CONTRIBUTING.md#translating).
+- **Translate:** the app speaks English, Turkish, Spanish, German, French, Indonesian, Italian,
+  Japanese, Korean, Russian and Simplified Chinese; another language is one file, see
+  [CONTRIBUTING.md](CONTRIBUTING.md#translating).
 - **Test:** try a release on your storefront (Game Pass, Steam, macOS) and
   [report](https://github.com/tozmoz/FMLibreEditor/issues/new/choose) what does not work.
 - **Research:** found where FM27 keeps something? Share it in an issue; the notes in

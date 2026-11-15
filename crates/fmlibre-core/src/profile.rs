@@ -5,6 +5,7 @@ use fmlibre_mem::{Module, Process};
 use serde::{Deserialize, Deserializer};
 
 use crate::game::Storefront;
+use crate::tree::Tree;
 
 /// Field offsets inside FM's objects for one edition. They are shared by every
 /// storefront build of the same game version, unlike the RVAs in [`BuildProfile`].
@@ -21,6 +22,9 @@ pub struct Layout {
     pub club_info: ClubInfoLayout,
     pub club_finance: ClubFinanceLayout,
     pub nation: NationLayout,
+    /// A city, such as a player's city of birth; only in the layouts it has been checked in.
+    #[serde(default)]
+    pub city: Option<CityLayout>,
     pub injury: InjuryLayout,
     pub ban: BanLayout,
     pub relation: RelationLayout,
@@ -37,6 +41,13 @@ pub struct Layout {
     /// The tactic a selection plays; only in the layouts it has been checked in.
     #[serde(default)]
     pub tactic: Option<TacticLayout>,
+    /// The tactics each human manager keeps for each of his teams; only in the layouts they have been checked in.
+    #[serde(default)]
+    pub tactics: Option<TacticsLayout>,
+    /// How well players know a tactic, and the history of training the game keeps for it; only in the layouts it has
+    /// been checked in.
+    #[serde(default)]
+    pub familiarity: Option<FamiliarityLayout>,
     /// Where a player on loan keeps his loan contract; only in the layouts it has been checked in.
     #[serde(default)]
     pub loan: Option<LoanLayout>,
@@ -47,6 +58,131 @@ pub struct Layout {
     /// checked in.
     #[serde(default)]
     pub pool: Option<PoolLayout>,
+    /// The game's own object, which counts the saves it has loaded; only in the layouts it has been checked in.
+    #[serde(default)]
+    pub game: Option<GameLayout>,
+    /// A player's cohesion with each club (see `cohesion.rs`); only in the layouts it has been checked in.
+    #[serde(default)]
+    pub cohesion: Option<CohesionLayout>,
+    /// Who a reason to be unhappy is about (see `concerns.rs`); only in the layouts it has been checked in.
+    #[serde(default)]
+    pub concern: Option<ConcernLayout>,
+    /// A competition; only in the layouts it has been checked in.
+    #[serde(default)]
+    pub competition: Option<CompetitionLayout>,
+    /// The prize money a competition's stages pay (see `prize_money.rs`); only in the layouts it has been checked in.
+    #[serde(default)]
+    pub prize_money: Option<PrizeMoneyLayout>,
+    /// The game's tables of first, last and common names (see `names.rs`); only in the layouts they have been checked
+    /// in.
+    #[serde(default)]
+    pub names: Option<NamesLayout>,
+}
+
+/// The game's tables of first, last and common names (see `names.rs`): where it keeps the list of each table's entries
+/// by id, and what an entry holds after its text, an FM string pointer at its start.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct NamesLayout {
+    /// How far before the players' list (`ArrayRvas::players`) the game plugin keeps a pointer to the `(begin, end,
+    /// capacity)` of each table's list of entries by id: first, last and common names.
+    pub lists_before_players: [u64; 3],
+    /// The size of an entry, and in it the `u32` id (its place in the list by id), the `u16` nation it was made for and
+    /// the `u16` weight the game picks it by for a new person.
+    pub entry_size: u64,
+    pub id: u64,
+    pub nation: u64,
+    pub weight: u64,
+}
+
+/// What an entry of a player's reasons to be unhappy says besides its dates, motive and kind (see `concerns.rs`): the
+/// category its motive belongs to and, in the reasons held about a teammate, who he is, by the id the game gives the
+/// person. The id is -1 in an entry that holds none; in the other categories the same place holds something else.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ConcernLayout {
+    /// In an entry: the `i32` id of the person it is about (`player_person`).
+    pub about: u64,
+    /// In an entry: the `u8` category of its motive.
+    pub category: u64,
+    /// In an entry: the `i16` the game picks the sentence of some motives by (see [`crate::details::Concern`]).
+    pub wording: u64,
+    /// In an entry: a `u8` of flags; with its high bit set, the game words a motive of category 8 as unhappiness with
+    /// how the talks on a new contract are going.
+    pub flags: u64,
+    /// In a player: the `u32` id the game gives the person.
+    pub player_person: u64,
+}
+
+/// The game's one object of its class (`game_plugin::GAME_UI` in FM27), made when the game starts and kept until it
+/// quits, which a static of the game plugin points at: each build profile places it ([`BuildProfile::game_ui`]). It
+/// counts the saves the game has loaded since it started, which tells the editor when the game has loaded a save since
+/// the editor read its lists: a save leaves the count as it is.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GameLayout {
+    /// Its class, as written in C++, which tells it apart.
+    pub class: String,
+    /// The `u64` count of the saves the game has loaded since it started.
+    pub loads: u64,
+}
+
+/// A player's cohesion entries: the second list of the record his `relations` pointer leads to, after his ties (see
+/// [`RelationLayout`]).
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CohesionLayout {
+    /// Where the list `(begin, end, capacity)` starts in the record.
+    pub list: u64,
+    /// Bytes per entry.
+    pub size: u64,
+    /// `i32`: the index of the club or nation the entry is for.
+    pub index: u64,
+    /// `u8`: what the entry is for, 1 a club and 2 a nation.
+    pub kind: u64,
+    /// `i8`: the cohesion, 1..100.
+    pub value: u64,
+    /// `i32` in the club object: the index its entries name it by.
+    pub club_index: u64,
+}
+
+/// A competition (`db::COMP`).
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CompetitionLayout {
+    /// `u32`.
+    pub uid: u64,
+    /// FM string pointers, to names in the game's language.
+    pub name: u64,
+    pub short_name: u64,
+    /// Pointer to the nation whose competition it is (England for the Premier League); unset where the layout has
+    /// not placed it.
+    #[serde(default)]
+    pub nation: Option<u64>,
+}
+
+/// The prize money a competition's stages pay, which their settings hold (see `prize_money.rs`).
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PrizeMoneyLayout {
+    /// The classes, as written in C++: a stage played as a league, a stage that has not started yet, and a league's
+    /// settings.
+    pub stage: String,
+    pub future_stage: String,
+    pub settings: String,
+    /// In either kind of stage: the pointer to its competition.
+    pub competition: u64,
+    /// In a stage played as a league, and in one that has not started yet: the pointer to its settings.
+    pub stage_settings: u64,
+    pub future_settings: u64,
+    /// In the settings: a list `(begin, end, capacity)` of `u32` amounts in pounds by final position, the first
+    /// place first.
+    pub by_position: u64,
+    /// In the settings: `u32` amounts in pounds per win (kept twice), per draw and per loss.
+    pub win: u64,
+    pub win_again: u64,
+    pub draw: u64,
+    pub loss: u64,
 }
 
 /// One of the game's pools of objects (see `object_pool.rs`), a static of the game plugin, from where it keeps the
@@ -101,6 +237,59 @@ pub struct TacticLayout {
     pub role: u64,
     /// `u32` code of the style the tactic was made from, as text backwards (`CONT`, `TIKI`, `DIRE`).
     pub style: u64,
+}
+
+/// The tactics each human manager keeps for each of his teams, as the game reads them to tell how well the players
+/// know the tactic in use (see `crate::tactical_areas`). The build's static pointer ([`BuildProfile::tactics_manager`])
+/// leads to an object with a list `(begin, end)` at `managers`, one object per human manager; each has a map
+/// at `teams`, from a team's id to the team's tactics: nodes laid out as the C++ library's (`tree`, see
+/// [`crate::Tree`]), the id at `key` and the team's tactics at `value`. There, `tactics` holds the list `(begin, end)` of pointers to the
+/// tactics and `current` the index of the one in use. A tactic keeps its team instructions at `instructions`.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TacticsLayout {
+    pub managers: u64,
+    pub teams: u64,
+    /// Whose layout the map's nodes have; the Mac's where the layout does not say.
+    #[serde(default)]
+    pub tree: Tree,
+    /// In a node: the `u32` id of the team.
+    pub key: u64,
+    pub value: u64,
+    /// In a team: its `u32` id.
+    pub team_id: u64,
+    pub tactics: u64,
+    /// The `i8` index of the tactic in use.
+    pub current: u64,
+    /// In a tactic: the two `u64` words of its team instructions, from which the game works out the option it plays
+    /// in each tactical area (see `crate::area_options`).
+    pub instructions: u64,
+}
+
+/// How well a player knows a tactic, area by area (see `crate::familiarity`): his `record` pointer leads to six lists
+/// `(begin, end, capacity)` of 4-byte entries, `area_step` apart, each naming its area by the byte at `area_index`, and
+/// then a list of 16-byte entries for his shapes at `shapes`. The build's static pointer to the training manager
+/// ([`BuildProfile::training_manager`]) leads to an object with a list `(begin, end)` at `managers`, one object per
+/// human manager; each names his club at `club` and has a map at `players`, from a person's id (the
+/// player's `player_person`) to his history of training: nodes laid out as the C++ library's (`tree`, see
+/// [`crate::Tree`]), the id at `person` and the list `(begin, end, capacity)` of 12-byte entries at `history`.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FamiliarityLayout {
+    pub record: u64,
+    pub area_step: u64,
+    pub area_index: u64,
+    pub shapes: u64,
+    pub managers: u64,
+    pub club: u64,
+    pub players: u64,
+    /// Whose layout the map's nodes have; the Mac's where the layout does not say.
+    #[serde(default)]
+    pub tree: Tree,
+    pub person: u64,
+    pub history: u64,
+    /// In a player: the `u32` id the game gives the person, in his identity block.
+    pub player_person: u64,
 }
 
 /// Where a player on loan keeps his loan contract: his `record` pointer (shifted like the person block) leads to a
@@ -325,6 +514,13 @@ pub struct PlayerLayout {
     /// layout has not placed them yet.
     #[serde(default)]
     pub gender: Option<u64>,
+    /// `u8` of flags in the identity block, one of which ([`crate::MADE_BY_GAME`]) is set for a player the game made,
+    /// as at a youth intake; unset where the layout has not placed them.
+    #[serde(default)]
+    pub made_by_game: Option<u64>,
+    /// Pointer to the city he was born in (see [`CityLayout`]); unset where the layout has not placed it.
+    #[serde(default)]
+    pub city_of_birth: Option<u64>,
     pub height: u64,
     /// `i32` pounds: his transfer value, which the game shows in the player's currency as a range starting at it
     /// while his club's scouts do not know him well; 300,000,000 when he is not for sale. Unset where the layout has
@@ -383,6 +579,7 @@ impl PlayerLayout {
             self.potential_ability + 2,
             self.nation + 8,
             self.team + 8,
+            self.relations + 8,
             self.height + 2,
             self.asking_price + 4,
             self.world_reputation + 2,
@@ -398,8 +595,9 @@ impl PlayerLayout {
             self.positions + crate::POSITIONS.len() as u64,
             self.personality + crate::PERSONALITY.len() as u64,
         ];
-        let single_bytes = self.attributes.values().chain(&self.gender).map(|offset| offset + 1);
-        let value = self.transfer_value.map(|offset| offset + 4);
+        let single_bytes =
+            self.attributes.values().chain(&self.gender).chain(&self.made_by_game).map(|offset| offset + 1);
+        let value = self.transfer_value.map(|offset| offset + 4).into_iter().chain(self.city_of_birth.map(|o| o + 8));
         fields.into_iter().chain(single_bytes).chain(value).max().unwrap_or(0)
     }
 
@@ -575,6 +773,10 @@ pub struct TeamLayout {
     /// manager is then left as he is.
     #[serde(default)]
     pub manager: Option<u64>,
+    /// Pointer to the league the team plays in this season (a competition), null for none; unset where the layout has
+    /// not placed it.
+    #[serde(default)]
+    pub competition: Option<u64>,
 }
 
 impl TeamLayout {
@@ -589,6 +791,7 @@ impl TeamLayout {
             self.vice_captain + 8,
             self.reputation + 2,
             self.manager.map_or(0, |at| at + 8),
+            self.competition.map_or(0, |at| at + 8),
         ]
         .into_iter()
         .max()
@@ -615,6 +818,10 @@ pub struct ClubLayout {
     /// where the layout has not placed it, and a director of football is then left as he is.
     #[serde(default)]
     pub director_of_football: Option<u64>,
+    /// Pointer to the nation the club is from, as its profile in the game names it (Wales for Cardiff City, who play
+    /// in England); unset where the layout has not placed it.
+    #[serde(default)]
+    pub nation: Option<u64>,
 }
 
 impl ClubLayout {
@@ -631,6 +838,7 @@ impl ClubLayout {
             self.coaching_staff + 24,
             self.scouting_staff + 24,
             self.director_of_football.map_or(0, |at| at + 8),
+            self.nation.map_or(0, |at| at + 8),
         ]
         .into_iter()
         .max()
@@ -707,6 +915,15 @@ pub struct NationLayout {
     pub name: u64,
 }
 
+/// A city (`db::CITY`): its UID and name where a nation keeps them, and the nation it is in.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CityLayout {
+    pub uid: u64,
+    pub name: u64,
+    pub nation: u64,
+}
+
 /// What the game's allocator does with the blocks it hands out.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -769,6 +986,15 @@ pub struct BuildProfile {
     /// the same distance from the arrays in every build: 0xED60 before the players pair on Game Pass, 0xDAC0 on
     /// Steam.
     pub retirement_manager: Option<u64>,
+    /// RVA in the game plugin of a static pointer to the game's own object ([`GameLayout`]), whose count of the saves
+    /// loaded tells a load from a save: 0x3C80 before the players pair on Game Pass 0.9.2409.0 and Steam build 26340721.
+    pub game_ui: Option<u64>,
+    /// RVA in the game plugin of the static pointer to the tactics the human managers keep for their teams
+    /// ([`TacticsLayout`]).
+    pub tactics_manager: Option<u64>,
+    /// RVA in the game plugin of the static pointer to the training manager (`TRAINING_MANAGER`), which keeps the
+    /// history of training of the human managers' players.
+    pub training_manager: Option<u64>,
 }
 
 /// Identifies a build of the game plugin from its headers as mapped in memory.
@@ -850,12 +1076,19 @@ const LAYOUTS: &[&str] = &[include_str!("../../../profiles/fm27/layout-macos.tom
 const BUILDS: &[&str] = &[
     include_str!("../../../profiles/fm27/gamepass-0.9.2355.0.toml"),
     include_str!("../../../profiles/fm27/gamepass-0.9.2409.0.toml"),
+    include_str!("../../../profiles/fm27/gamepass-0.9.2435.0.toml"),
     include_str!("../../../profiles/fm27/steam-26227640.toml"),
     include_str!("../../../profiles/fm27/steam-26340721.toml"),
+    include_str!("../../../profiles/fm27/steam-26385295.toml"),
+    include_str!("../../../profiles/fm27/steam-26577676.toml"),
     include_str!("../../../profiles/fm27/steam-26227640-macos-x86_64.toml"),
     include_str!("../../../profiles/fm27/steam-26227640-macos-arm64.toml"),
     include_str!("../../../profiles/fm27/steam-26340721-macos-x86_64.toml"),
     include_str!("../../../profiles/fm27/steam-26340721-macos-arm64.toml"),
+    include_str!("../../../profiles/fm27/steam-26385295-macos-x86_64.toml"),
+    include_str!("../../../profiles/fm27/steam-26385295-macos-arm64.toml"),
+    include_str!("../../../profiles/fm27/steam-26577676-macos-x86_64.toml"),
+    include_str!("../../../profiles/fm27/steam-26577676-macos-arm64.toml"),
 ];
 
 /// The built-in object layout for `edition`, if there is one.
@@ -882,9 +1115,11 @@ fn parse<T: serde::de::DeserializeOwned>(text: &str) -> T {
 pub struct ProfileNotes {
     /// Lines at the top of the file.
     pub header: Vec<String>,
-    /// Lines above the in-game date and above the static pointer to the retirement manager.
+    /// Lines above the in-game date, above the static pointer to the retirement manager and above the one to the
+    /// game's own object.
     pub current_date: Vec<String>,
     pub retirement_manager: Vec<String>,
+    pub game_ui: Vec<String>,
 }
 
 /// The text of a build profile file, laid out as the built-in ones, with `notes` as comments.
@@ -908,6 +1143,15 @@ pub fn profile_text(profile: &BuildProfile, notes: &ProfileNotes) -> String {
     }
     if let Some(rva) = profile.retirement_manager {
         text += &format!("\n{}retirement_manager = {rva:#X}\n", comments(&notes.retirement_manager));
+    }
+    if let Some(rva) = profile.game_ui {
+        text += &format!("\n{}game_ui = {rva:#X}\n", comments(&notes.game_ui));
+    }
+    if let Some(rva) = profile.tactics_manager {
+        text += &format!("\ntactics_manager = {rva:#X}\n");
+    }
+    if let Some(rva) = profile.training_manager {
+        text += &format!("\ntraining_manager = {rva:#X}\n");
     }
     text += "\n# game_plugin as mapped in memory; these values identify the build.\n[plugin]\n";
     match profile.plugin {
@@ -974,7 +1218,16 @@ mod tests {
         assert_eq!(mac.staff.attributes, windows.staff.attributes);
         assert_eq!(mac.staff.current_ability, windows.staff.current_ability);
         assert_eq!(mac.staff.uid - mac.staff.identity(), windows.staff.uid - windows.staff.identity());
+
+        // Competitions and their prize money are laid out alike.
+        assert!(windows.prize_money.is_some() && windows.competition.is_some());
+        assert_eq!(mac.prize_money, windows.prize_money);
+        assert_eq!(mac.competition, windows.competition);
         assert_eq!(mac.player.identity() - mac.player.person_block, mac.staff.identity() - mac.staff.person_block);
+
+        // The tables of names are reached and laid out alike.
+        assert!(windows.names.is_some());
+        assert_eq!(mac.names, windows.names);
 
         // The records the people point at are laid out alike. The kind of contract is left out of a layout until it
         // has been read on that system; where both have it, it sits at the same place.
@@ -986,6 +1239,10 @@ mod tests {
         assert_eq!(mac.team.end(), windows.team.end());
         assert_eq!(mac.team.manager, windows.team.manager);
         assert_eq!(mac.club.director_of_football, windows.club.director_of_football);
+        // Where a club keeps its nation, and a team its league.
+        assert!(windows.club.nation.is_some() && windows.team.competition.is_some());
+        assert_eq!(mac.club.nation, windows.club.nation);
+        assert_eq!(mac.team.competition, windows.team.competition);
         assert_eq!(mac.club_finance.end(), windows.club_finance.end());
         assert_eq!(
             (mac.ban.list, mac.ban.started, mac.ban.marker, mac.ban.matches),
@@ -1008,6 +1265,12 @@ mod tests {
             (r.planned, r.by_person, r.person, r.date, r.player_person - l.player.identity())
         };
         assert_eq!(retirement(&mac), retirement(&windows));
+        // The game's count of the saves it loaded: in the same object, at the same place, on both systems (read on the
+        // Mac on Steam build 26385295).
+        let game =
+            |l: &Layout| l.game.as_ref().map(|game| (game.class.clone(), game.loads)).expect("the game's object");
+        assert_eq!(game(&windows), ("game_plugin::GAME_UI".to_owned(), 0x100));
+        assert_eq!(game(&mac), game(&windows));
         // The game's own allocator, with the same size classes on both systems; the Mac's go on to 4,096 bytes, read
         // from the allocator itself.
         assert!(mac.heap.block_sizes.starts_with(&windows.heap.block_sizes));
@@ -1082,6 +1345,33 @@ mod tests {
         );
         assert_eq!(profile.current_date, Some(0x562_57C8));
         assert_eq!(profile.retirement_manager, Some(profile.arrays.players - 0xED60));
+        // The static pointer to the game's own object, as far from the players pair as on Steam.
+        assert_eq!(profile.game_ui, Some(profile.arrays.players - 0x3C80));
+
+        // The full release on Game Pass (0.9.2435.0): the statics no longer quite as far from each other as before.
+        let fingerprint = PluginFingerprint::Pe { size_of_image: 0x1796_9000, link_timestamp: 0x6AE8_CF77 };
+        let profile = profile_for(fingerprint).expect("Game Pass 0.9.2435.0 profile");
+        assert_eq!(profile.storefront, Storefront::GamePass);
+        assert_eq!(profile.package_version.as_deref(), Some("0.9.2435.0"));
+        assert_eq!(
+            (profile.arrays.players, profile.arrays.staff, profile.arrays.clubs),
+            (0x53B_7DE0, 0x53B_7E28, 0x53B_7F98)
+        );
+        assert_eq!(profile.current_date, Some(0x535_97C8));
+        assert_eq!(profile.retirement_manager, Some(profile.arrays.players - 0xED70));
+        // The managers of tactics and of training, for Max tactics: the first 0xD0 after the retirement manager's on
+        // both storefronts, the second not as far from it on each.
+        assert_eq!((profile.tactics_manager, profile.training_manager), (Some(0x53A_9140), Some(0x53A_5700)));
+        let fingerprint = PluginFingerprint::Pe { size_of_image: 0x17CB_9000, link_timestamp: 0x6AE8_B5A4 };
+        let steam = profile_for(fingerprint).expect("Steam build 26385295 profile");
+        assert_eq!((steam.tactics_manager, steam.training_manager), (Some(0x581_2E20), Some(0x580_F3F0)));
+        assert_eq!(steam.tactics_manager, steam.retirement_manager.map(|rva| rva + 0xD0));
+        let fingerprint = PluginFingerprint::Pe { size_of_image: 0x185F_A000, link_timestamp: 0x6AF3_8E5C };
+        let update = profile_for(fingerprint).expect("Steam build 26577676 profile");
+        assert_eq!((update.tactics_manager, update.training_manager), (steam.tactics_manager, steam.training_manager));
+        // The Windows layout walks MSVC's maps; the Mac's does not say, and walks libc++'s.
+        let familiarity = layout.familiarity.as_ref().expect("the Windows layout places familiarity");
+        assert_eq!((familiarity.tree, layout.tactics.as_ref().map(|t| t.tree)), (Tree::Msvc, Some(Tree::Msvc)));
 
         // The same version on Steam, packaged differently: another fingerprint and other RVAs, the manager's static
         // 0xDAC0 before the players pair.
@@ -1102,6 +1392,28 @@ mod tests {
         );
         assert_eq!(profile.current_date, Some(0x56A_F378));
         assert_eq!(profile.retirement_manager, Some(profile.arrays.players - 0xDAC0));
+        assert_eq!(profile.game_ui, Some(profile.arrays.players - 0x3C80));
+
+        // 27.0.1 on Steam (build 26385295), the full release: every static 0x11B040 further than in build 26340721.
+        let fingerprint = PluginFingerprint::Pe { size_of_image: 0x17CB_9000, link_timestamp: 0x6AE8_B5A4 };
+        let profile = profile_for(fingerprint).expect("Steam build 26385295 profile");
+        assert_eq!(profile.storefront, Storefront::Steam);
+        assert_eq!(
+            (profile.arrays.players, profile.arrays.staff, profile.arrays.clubs),
+            (0x570_57D0 + 0x11_B040, 0x570_5818 + 0x11_B040, 0x570_5988 + 0x11_B040)
+        );
+        assert_eq!(profile.current_date, Some(0x56A_F378 + 0x11_B040));
+        assert_eq!(profile.retirement_manager, Some(profile.arrays.players - 0xDAC0));
+
+        // The update of 12 November 2026 (build 26577676): another image, every static where 26385295 keeps it.
+        let fingerprint = PluginFingerprint::Pe { size_of_image: 0x185F_A000, link_timestamp: 0x6AF3_8E5C };
+        let update = profile_for(fingerprint).expect("Steam build 26577676 profile");
+        assert_eq!(update.storefront, Storefront::Steam);
+        assert_eq!(update.arrays, profile.arrays);
+        assert_eq!(
+            (update.current_date, update.retirement_manager, update.game_ui),
+            (profile.current_date, profile.retirement_manager, profile.game_ui)
+        );
 
         // On macOS, the Intel half of the same build: told apart by its LC_UUID.
         let uuid = [0x22, 0xCF, 0xE5, 0xC3, 0xB5, 0xCF, 0x3C, 0x00, 0x80, 0x43, 0x1E, 0xA1, 0x90, 0xA6, 0x9B, 0x89];
@@ -1123,14 +1435,78 @@ mod tests {
         let profile = profile_for(PluginFingerprint::MachO { uuid }).expect("27.0.0's arm64 half");
         assert_eq!(profile.arrays.players, 0x56D_2E18);
         assert_eq!(profile.current_date, Some(0x56B_1DB8));
+        assert_eq!(profile.tactics_manager, Some(0x56A_8310));
+        assert_eq!(profile.training_manager, Some(0x56A_5740));
         let uuid = [0x09, 0x81, 0xAB, 0x31, 0xAC, 0x3B, 0x3D, 0x93, 0x94, 0x4F, 0x47, 0xFE, 0x4B, 0x59, 0xCD, 0x9E];
         let profile = profile_for(PluginFingerprint::MachO { uuid }).expect("27.0.0's Intel half");
         assert_eq!(profile.arrays.players, 0x5C8_91C8);
         assert_eq!(profile.current_date, Some(0x5C6_9700));
 
+        // 27.0.1 (Steam build 26385295): new UUIDs again, every place moved on with __DATA and the arrays a little more.
+        let uuid = [0x2A, 0x2D, 0x0E, 0xD6, 0x32, 0x4E, 0x3D, 0x0D, 0xA2, 0x7D, 0x10, 0xAE, 0xDB, 0xD0, 0xE2, 0x70];
+        let profile = profile_for(PluginFingerprint::MachO { uuid }).expect("27.0.1's arm64 half");
+        assert_eq!(
+            (profile.arrays.players, profile.arrays.staff, profile.arrays.clubs),
+            (0x576_EE50, 0x576_EE98, 0x576_F008)
+        );
+        assert_eq!(profile.current_date, Some(0x574_DDB8));
+        assert_eq!(profile.retirement_manager, Some(0x574_42A8));
+        assert_eq!(profile.game_ui, Some(0x574_0B60));
+        assert_eq!((profile.tactics_manager, profile.training_manager), (Some(0x574_4310), Some(0x574_1740)));
+        let uuid = [0x94, 0xCD, 0xDC, 0x80, 0x84, 0x74, 0x32, 0x7A, 0x85, 0xE0, 0xE4, 0xFF, 0x95, 0xDC, 0x68, 0x93];
+        let profile = profile_for(PluginFingerprint::MachO { uuid }).expect("27.0.1's Intel half");
+        assert_eq!(
+            (profile.arrays.players, profile.arrays.staff, profile.arrays.clubs),
+            (0x5D0_31E8, 0x5D0_3230, 0x5D0_33A0)
+        );
+        assert_eq!(profile.current_date, Some(0x5CE_3700));
+        assert_eq!(profile.retirement_manager, Some(0x5CD_9EF0));
+        assert_eq!(profile.game_ui, Some(0x5D0_4CA8));
+
+        // The update of 12 November 2026 (Steam build 26577676, 27.0.1.2503222): new UUIDs again, but every place, the
+        // managers' statics included, where 27.0.1 keeps it, in both halves.
+        for (old, new) in [
+            (
+                [0x2A, 0x2D, 0x0E, 0xD6, 0x32, 0x4E, 0x3D, 0x0D, 0xA2, 0x7D, 0x10, 0xAE, 0xDB, 0xD0, 0xE2, 0x70],
+                [0xA8, 0x55, 0x0B, 0x47, 0xFD, 0xE0, 0x3D, 0x0D, 0xA6, 0xCB, 0x1B, 0x63, 0xDE, 0xE8, 0xDA, 0x19],
+            ),
+            (
+                [0x94, 0xCD, 0xDC, 0x80, 0x84, 0x74, 0x32, 0x7A, 0x85, 0xE0, 0xE4, 0xFF, 0x95, 0xDC, 0x68, 0x93],
+                [0xDD, 0x0E, 0xE1, 0x57, 0x4C, 0x9C, 0x31, 0xA7, 0x81, 0xDD, 0x0D, 0x11, 0x22, 0xE6, 0x2F, 0xC7],
+            ),
+        ] {
+            let old = profile_for(PluginFingerprint::MachO { uuid: old }).expect("a half of 27.0.1");
+            let new = profile_for(PluginFingerprint::MachO { uuid: new }).expect("a half of Steam build 26577676");
+            assert_eq!(new.storefront, Storefront::Steam);
+            assert_eq!(new.arrays, old.arrays);
+            assert_eq!(
+                (new.current_date, new.retirement_manager, new.game_ui, new.tactics_manager, new.training_manager),
+                (old.current_date, old.retirement_manager, old.game_ui, old.tactics_manager, old.training_manager)
+            );
+        }
+
         // On Windows the Launch Preview's date sits with the arrays.
         let fingerprint = PluginFingerprint::Pe { size_of_image: 0x19E6_9000, link_timestamp: 0x6ADF_B11C };
         assert_eq!(profile_for(fingerprint).and_then(|profile| profile.current_date), None);
+
+        // The builds of November 2026 on Windows and 27.0.1 on the Mac place the game's own object; on the others the
+        // editor looks for it as far from the players pair as there, or else for a pointer to it.
+        let placed: Vec<String> =
+            built_in_profiles().filter(|profile| profile.game_ui.is_some()).map(|profile| profile.name).collect();
+        assert_eq!(
+            placed,
+            [
+                "FM27 0.9.2409.0 (Game Pass)",
+                "FM27 0.9.2435.0 (Game Pass)",
+                "FM27 Steam build 26340721 (27.0.0)",
+                "FM27 Steam build 26385295 (27.0.1)",
+                "FM27 Steam build 26577676",
+                "FM27 Steam build 26385295 (27.0.1, macOS, Intel)",
+                "FM27 Steam build 26385295 (27.0.1, macOS, Apple silicon)",
+                "FM27 Steam build 26577676 (macOS, Intel)",
+                "FM27 Steam build 26577676 (macOS, Apple silicon)",
+            ]
+        );
     }
 
     /// A profile file left out of [`BUILDS`] would leave its build unknown to the editor.
@@ -1163,6 +1539,7 @@ mod tests {
             header: vec!["FM27 Steam build 1 \"test\"".to_owned()],
             current_date: vec!["13 August 2027 on the save.".to_owned()],
             retirement_manager: vec!["0xDAC0 before the players pair.".to_owned()],
+            game_ui: vec!["0x3C80 before the players pair.".to_owned()],
         };
         for profile in built_in_profiles() {
             let text = profile_text(&profile, &notes);
@@ -1174,6 +1551,7 @@ mod tests {
         let text = profile_text(&steam, &notes);
         assert!(text.starts_with("# FM27 Steam build 1 \"test\"\nname = \"FM27 Steam build 26340721 (27.0.0)\"\n"));
         assert!(text.contains("# 13 August 2027 on the save.\ncurrent_date = 0x56AF378\n"), "{text}");
+        assert!(text.contains("# 0x3C80 before the players pair.\ngame_ui = 0x5701B50\n"), "{text}");
         assert!(text.contains("\n[plugin]\nsize_of_image = 0x1821C000\nlink_timestamp = 0x6AE565AF\n"), "{text}");
         assert!(text.ends_with("[arrays]\nplayers = 0x57057D0\nstaff = 0x5705818\nclubs = 0x5705988\n"), "{text}");
     }

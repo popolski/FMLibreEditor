@@ -6,9 +6,11 @@
 // its noun ("1 cambio aplicado", "3 cambios aplicados"), so the sentences with a count are written out for one and for
 // many.
 
-import type { Entity } from "../types";
+import type { Concern, Entity, OpportunityKind } from "../types";
 import type { ErrorTexts, Strings } from "./en";
 import { fieldName } from "./fieldNames";
+import { reasonText } from "./reasons";
+import { REASONS_ES } from "./reasons/es";
 
 const numbers = new Intl.NumberFormat("es-ES");
 const percents = new Intl.NumberFormat("es-ES", { maximumFractionDigits: 1 });
@@ -67,6 +69,7 @@ const CONTRACT_TYPES: Partial<Record<number, string>> = {
   2: "Contrato amateur",
   3: "Contrato juvenil",
   4: "Sin contrato",
+  8: "Contrato sénior",
   10: "Contrato sénior de salario mínimo",
   11: "Contrato sénior",
 };
@@ -80,7 +83,8 @@ const recordNoun = (entity: string | undefined) =>
 
 /** The reasons the Rust side gives for a field that cannot be changed some way. */
 const UNSUPPORTED: Partial<Record<string, string>> = {
-  "a date can only be set": "una fecha solo se puede fijar",
+  "a date can only be set or moved by years": "una fecha solo se puede fijar o mover por años",
+  "only a date can be moved by years": "solo una fecha se puede mover por años",
   "it is changed one person at a time": "se cambia persona a persona",
   "the new value is not one of the game's own records of that kind":
     "el nuevo valor no es uno de los registros del propio juego de ese tipo",
@@ -141,13 +145,6 @@ const CLAUSE_NAMES_ES: Partial<Record<number, string>> = {
   56: "Cláusula de rescisión por no ascender activa",
   58: "No se muestra en el juego (58)",
   63: "No se muestra en el juego (63)",
-};
-
-/** Reasons to be unhappy, by the codes the game keeps them as (see `en.ts`). */
-const CONCERN_MOTIVES_ES: Partial<Record<number, string>> = {
-  596: "Excluido de la lista de una competición",
-  808: "Cree que un compañero ha recibido un trato injusto",
-  926: "No cree que un compañero merezca los minutos que quiere",
 };
 
 /** Players' traits (preferred moves), by their bit in the game's mask (see `en.ts`). */
@@ -232,6 +229,9 @@ const errors: ErrorTexts = {
   "guard.failed": (p) =>
     `${checkName(p.check)}: no han superado las comprobaciones en esta versión del juego, así que FMLibreEditor no ` +
     "los cambia.",
+  "guard.saveChanged": () =>
+    "El juego ha cargado una partida, o ha vuelto a su menú principal, desde que FMLibreEditor lo leyó, así que no " +
+    "cambia nada hasta que se recarguen los datos.",
   "edit.unknownField": (p) => `Aquí no hay ningún campo editable llamado «${p.field}».`,
   "edit.outOfRange": (p) => `${p.value} no es un valor válido para ${field(p.field)}: admite de ${p.min} a ${p.max}.`,
   "edit.notADate": (p) => `${p.value} no es una fecha válida para ${field(p.field)}.`,
@@ -292,6 +292,14 @@ const errors: ErrorTexts = {
   "staff.noRoom": (p) =>
     `La lista ${STAFF_DEPARTMENTS[p.department] ?? `de ${p.department}`} del club no tiene sitio para nadie más ` +
     `(ahora ${p.staff}) y el editor no puede ampliarla aquí.`,
+  "names.unknown": () =>
+    "El editor no encuentra dónde guarda el juego los nombres de las personas en esta versión, así que no puede cambiarlos.",
+  "names.noRoom": (p) =>
+    `El juego no tiene sitio ahora mismo para otro ${({ first: "nombre", last: "apellido", common: "nombre común" } as Record<string, string>)[p.table] ?? "nombre"} nuevo. ` +
+    "Lo hace él solo cuando entran jugadores y personal nuevos; o guarda la partida, vuelve a cargarla e inténtalo de nuevo.",
+  "names.same": () => "Ese ya es el nombre.",
+  "names.bad": (p) =>
+    `Un nombre o un apellido no puede estar vacío, y ningún nombre puede empezar o acabar con un espacio, tener caracteres de control ni ocupar más de ${p.max} bytes.`,
   "stadium.none": () => "No se puede leer el estadio en el que juega el primer equipo del club.",
   "stadium.shared": (p) => `${p.holders} cosas del juego comparten este nombre; no se puede cambiar solo para el estadio.`,
   "stadium.nameLength": (p) =>
@@ -359,6 +367,8 @@ const errors: ErrorTexts = {
   "app.dataChanged": () => `Estos datos han cambiado en el juego; ${reload}.`,
   "app.noChange": (p) => `No existe el cambio ${p.id}.`,
   "app.alreadyUndone": () => "Este cambio ya se ha deshecho.",
+  "app.historyOnly": () => "Este cambio se hizo antes de la última conexión de la aplicación y deshacerlo requería la memoria del juego tal como estaba entonces: devuélvelo a mano.",
+  "app.history": (p) => `No se pudo borrar el historial: ${p.reason}`,
   "export.failed": (p) => `No se ha podido escribir el archivo: ${p.reason}`,
   "export.notAllowed": (p) =>
     `FMLibreEditor no puede escribir en ${p.folder}. Si macOS ha preguntado si puede usar tu carpeta Documentos, ` +
@@ -556,6 +566,7 @@ export const es: Strings = {
     date_of_birth: "Fecha de nacimiento",
     asking_price: "Precio de venta",
     nation: "Nacionalidad",
+    city_of_birth: "Ciudad de nacimiento",
     "reputation.home": "Reputación local",
     "reputation.current": "Reputación actual",
     "reputation.world": "Reputación mundial",
@@ -586,6 +597,8 @@ export const es: Strings = {
     "tie.workPermit": "Sin permiso de trabajo en",
     club: "Club",
     injuries: "Lesiones",
+    cohesion: "Cohesión",
+    tactics: "Familiaridad táctica",
     bans: "Sanciones",
     retirement: "Retirada",
     future_transfer: "Traspaso futuro",
@@ -606,6 +619,10 @@ export const es: Strings = {
     "finance.total_wage_budget": "Presupuesto salarial total",
     "stadium.capacity": "Aforo del estadio",
     "stadium.name": "Nombre del estadio",
+    "name.first": "Nombre",
+    "name.last": "Apellido",
+    "name.common": "Nombre común",
+    "name.full": "Nombre completo",
     "stadium.seating": "Aforo con asientos",
     "stadium.used": "Aforo en uso",
     "stadium.expansion": "Aforo ampliable",
@@ -665,6 +682,10 @@ export const es: Strings = {
     signed: "Firmado",
     expires: "Vence",
     joined: "Incorporación",
+    extendContract: (years: number) => `Ampliar ${years} años`,
+    extendingContract: "Ampliando…",
+    extendContractTitle: (years: number, until: string) =>
+      `El contrato dura ${years} años más, hasta el ${until}; se puede deshacer en Cambios`,
     squadStatus: "Estatus en la plantilla",
     squadStatusName: (status) => SQUAD_STATUSES[status] ?? `Estatus ${status}`,
     contractType: "Tipo de contrato",
@@ -711,9 +732,12 @@ export const es: Strings = {
     removingUnhappiness: "Quitando…",
     removeUnhappinessTitle:
       "Quita de su lista todos los motivos de descontento, como hace Quitar todo en FMRTE; se puede deshacer en Cambios",
+    removeUnhappinessFollows:
+      "Los motivos de descontento que sus compañeros tienen con él terminan solos cuando el juego avanza: pulsa Continuar en el juego",
     concernSince: (date) => `desde el ${date}`,
+    concernAbout: (name) => `sobre ${name}`,
     concernKind: (kind) => (kind === 1 ? "Preocupado" : kind === 2 ? "Interno" : `Tipo ${kind}`),
-    concernMotive: (motive) => CONCERN_MOTIVES_ES[motive] ?? `Motivo ${motive}`,
+    concernMotive: (concern: Concern) => reasonText(REASONS_ES, concern) ?? `Motivo ${concern.motive}`,
     clauses: "Primas y cláusulas",
     noClauses: "Sin primas ni cláusulas",
     loyaltyBonus: "Prima de fidelidad",
@@ -1012,8 +1036,9 @@ export const es: Strings = {
     reputationTitle: "Reputación",
 
     tabsLabel: "Secciones del club",
-    tabs: { overview: "Resumen", squad: "Plantilla", stadium: "Estadio" },
+    tabs: { overview: "Resumen", squad: "Plantilla", staff: "Personal", stadium: "Estadio" },
     squadLocked: "Termina de editar para abrir la plantilla",
+    staffLocked: "Termina de editar para abrir el personal",
 
     facilities: "Instalaciones",
 
@@ -1074,6 +1099,53 @@ export const es: Strings = {
     socialMedia: "Seguidores en redes sociales",
   },
 
+  clubStaff: {
+    loading: "Leyendo el personal…",
+    empty: "El juego no guarda personal de este club: los clubes de ligas que no se juegan en esta partida no tienen.",
+    count: (total, staying) => {
+      const all = entityCount("staff", total);
+      return staying === 0 ? all : `${all} · ${staying === 1 ? "1 se queda" : `${format(staying)} se quedan`} si se rescinde al resto`;
+    },
+
+    actionsLabel: "Acciones sobre todo el personal",
+    releaseAll: (count) => (count === 0 ? "Rescindir a todo el personal" : `Rescindir a todo el personal (${format(count)})`),
+    releaseAllTitle: "Rescindir de una vez a todo el personal del club, salvo a ti y a la directiva; antes lo pregunta una ventana",
+    releaseNone: "No se puede rescindir a nadie del personal de este club",
+    hint: "Todos salvo tú y la directiva dejan el club al momento. Deshacer también está en la vista Cambios.",
+    released: (count) => (count === 1 ? "1 empleado rescindido" : `${format(count)} empleados rescindidos`),
+    refused: (name, reason) => `${name}: ${reason}`,
+    undo: "Deshacer",
+    undoTitle: "Devolver al club a los empleados rescindidos, con sus contratos",
+
+    tableLabel: "Personal del club",
+    staysColumn: "Se queda",
+    stays: {
+      you: "Tú",
+      board: "La directiva",
+      player: "También jugador",
+      held: "El club lo tiene en otro puesto",
+      other: "No se puede rescindir",
+    },
+
+    title: "Rescindir a todo el personal",
+    from: "Club",
+    leaving: (count) => (count === 1 ? "1 deja el club" : `${format(count)} dejan el club`),
+    staying: (count) => (count === 1 ? "1 se queda" : `${format(count)} se quedan`),
+    more: (count) => `y ${format(count)} más`,
+    doesHeading: "Qué hace",
+    does: [
+      "Cada uno deja el personal del club al momento y su contrato termina: sin empleo, como los empleados sin club del propio juego",
+      "Nadie cobra nada",
+      "Un puesto de mánager o de director de fútbol queda vacío, para que el club lo cubra",
+      "Se quedan: tú, la directiva y quienes el editor no puede rescindir",
+      "Aparece en Cambios, donde deshacerla los devuelve a todos con los mismos contratos",
+    ],
+    dialogHint: "Nada cambia en el juego hasta que pulsas Rescindir a todos.",
+    release: "Rescindir a todos",
+    releasing: "Rescindiendo…",
+    cancel: "Cancelar",
+  },
+
   clubList: {
     nav: "Clubes",
     count: (total) => entityCount("club", total),
@@ -1093,6 +1165,8 @@ export const es: Strings = {
     women: "Femenino",
     columns: {
       name: "Nombre",
+      nation: "País",
+      league: "Liga",
       reputation: "Reputación",
       founded: "Fundación",
       uid: "UID",
@@ -1102,6 +1176,14 @@ export const es: Strings = {
       all: "Todos los clubes",
       men: "Clubes masculinos",
       women: "Clubes femeninos",
+      nation: "País",
+      league: "Liga",
+      anyLeague: "Cualquier liga",
+      leagueTitle: "La liga en la que juega el primer equipo esta temporada",
+      reputation: "Reputación",
+      reputationTitle: "De 0 a 10.000, como la guarda el juego",
+      minReputation: "Reputación mínima",
+      maxReputation: "Reputación máxima",
     },
   },
 
@@ -1128,6 +1210,14 @@ export const es: Strings = {
     detecting: "Buscando Football Manager…",
     connecting: "Leyendo jugadores, personal y clubes…",
     reloading: "Recargando jugadores, personal y clubes…",
+
+    saveChanged: {
+      title: "La partida del juego ha cambiado",
+      text:
+        "El juego ha cargado una partida, o ha vuelto a su menú principal, desde que FMLibreEditor lo leyó. Hasta que " +
+        "se recarguen los datos, no cambia nada en el juego ni mantiene nada congelado: lo que muestra puede ser de " +
+        "otra partida.",
+    },
 
     refrozen: {
       title: "Congelado de nuevo desde la última vez",
@@ -1214,18 +1304,25 @@ export const es: Strings = {
       "Probablemente el juego se ha actualizado. FMLibreEditor ha encontrado los datos del juego y los ha comprobado, " +
       "pero no escribe en una versión con la que no se ha probado hasta que tú lo permitas. Una nueva versión de " +
       "FMLibreEditor que la conozca suele salir en pocos días.",
-    allowedText:
-      "La edición está activada en esta sesión, en la medida en que lo permiten las comprobaciones. Guarda una copia " +
-      "de tu partida.",
     failedTitle: "Algunos datos del juego no han superado las comprobaciones",
     reloadHint: "Si una partida aún se estaba cargando, «Recargar datos» vuelve a comprobarlo.",
     noDate: "La fecha del juego no ha superado las comprobaciones, así que no se muestran las edades.",
     failed: (names) => `Quedan en solo lectura: ${names}.`,
+    failedCheck: (name, fit, sampled) => `${name} (${format(fit)} de ${format(sampled)} encajan)`,
     join: (names) =>
       names.length <= 1 ? names.join("") : `${names.slice(0, -1).join(", ")} y ${names[names.length - 1]}`,
     allow: "Editar de todos modos",
     allowTitle:
       "Activa la edición hasta que se cierre FMLibreEditor o se vuelva a conectar. Haz antes una copia de tu partida.",
+  },
+
+  diagnostics: {
+    copy: "Copiar diagnóstico",
+    copyTitle:
+      "Copia lo que FMLibreEditor ha encontrado en el juego, para pegarlo en un informe de error. No contiene " +
+      "nombres ni rutas.",
+    copied: "Copiado",
+    failed: (reason) => `No se ha podido copiar el diagnóstico: ${reason}`,
   },
 
   checks: {
@@ -1239,6 +1336,8 @@ export const es: Strings = {
     teams: "los equipos",
     staff: "el personal",
     clubs: "los clubes",
+    cohesion: "la cohesión con los clubes",
+    tactics: "la familiaridad táctica",
   },
 
   update: {
@@ -1261,6 +1360,7 @@ export const es: Strings = {
 
   edit: {
     unknownNation: "País desconocido",
+    unknownCity: "Ciudad desconocida",
     edit: "Editar",
     editTitle: "Cambiar los valores de este perfil en el juego",
     startFailed: (reason) => `No se ha podido empezar a editar: ${reason}`,
@@ -1304,9 +1404,31 @@ export const es: Strings = {
 
   changes: {
     nav: "Cambios",
-    title: "Cambios de esta sesión",
+    title: "Cambios",
     hint:
-      "Los más recientes primero. Un cambio solo se puede deshacer mientras el juego conserve el valor que escribió.",
+      "Los más recientes primero. La aplicación guarda los cambios de cada carrera, así que se vuelven a mostrar tras reiniciarla. Un cambio solo se puede deshacer mientras el juego conserve el valor que escribió.",
+    /** Under the hint, when the list holds changes from earlier sessions: how many, and how many of them the game did not hold. */
+    earlierNote: (count, missing) =>
+      `${changeCount(count)} de sesiones anteriores` + (missing > 0 ? `, ${format(missing)} de ellos no estaban en el juego cuando se leyeron los datos` : "") + ". Los traspasos, curaciones, vínculos, cláusulas y nombres entre ellos se conservan como historial, sin Deshacer.",
+    /** The small tag after the name of an earlier change, and its hover text. */
+    earlierTag: "Anterior",
+    earlierTitle: "Escrito antes de la última conexión de la aplicación y guardado en el historial de esta carrera",
+    /** Under the status of an earlier change: whether the game held its value when the data was last read. */
+    inGame: "En el juego",
+    inGameTitle: "El juego tenía este valor cuando se leyeron los datos por última vez",
+    notInGame: "No está en el juego",
+    notInGameTitle: "El juego no tenía este valor cuando se leyeron los datos por última vez: no se guardó la partida tras el cambio, o el juego ha cambiado el valor desde entonces",
+    /** In the place of Undo for an earlier change that cannot be undone from here, and its hover text. */
+    historyOnly: "Historial",
+    historyOnlyTitle: "Hecho antes de la última conexión de la aplicación: deshacerlo requería la memoria del juego tal como estaba entonces",
+    /** Under a mass edit: how many of its earlier changes the game did not hold. */
+    batchNotInGame: (count) => `${format(count)} no están en el juego`,
+    /** Empties the list and the history of the career; the question that asks first, and its two answers. */
+    clearHistory: "Borrar historial",
+    clearHistoryTitle: "Vacía esta lista y olvida el historial de esta carrera. Los cambios siguen en el juego.",
+    confirmClear: "¿Borrar el historial de esta carrera? Los cambios siguen en el juego, pero ya no se podrán deshacer desde aquí.",
+    keepHistory: "Conservar",
+    clearConfirm: "Borrar",
     continueHint: "El juego muestra un cambio cuando avanza: pulsa Continuar en el juego.",
     swappedWith: (name) => `Intercambiado por ${name}`,
     released: (name) => `Contrato rescindido: ${name}`,
@@ -1354,6 +1476,28 @@ export const es: Strings = {
     previous: "Anterior",
     next: "Siguiente",
     range: (first, last, total) => `${format(first)}–${format(last)} de ${format(total)}`,
+
+    // Search and filters
+    /** The search box: what it looks through. Its name for assistive technology is the same. */
+    searchPlaceholder: "Buscar cambios por nombre, UID, campo o club",
+    /** The name of the three buttons that choose which sessions' changes are listed, for assistive technology. */
+    sessionGroup: "Sesión",
+    sessions: { all: "Todos", this: "Esta sesión", earlier: "Sesiones anteriores" },
+    /** The check boxes: only changes still in place, and only earlier ones the game did not hold; their hover text. */
+    notUndone: "No deshechos",
+    notUndoneTitle: "Solo los cambios que siguen en vigor",
+    notInGameFilterTitle: "Solo los cambios anteriores que el juego no tenía cuando se leyeron los datos por última vez",
+    /** Takes the search text and every choice away. */
+    clearFilter: "Quitar filtro",
+    /** The line beside the title while a search or a filter is on: `matching` of the `total` changes, `undone` of those undone. */
+    filteredCount: (matching, total, undone) => {
+      const count = `${format(matching)} de ${changeCount(total)}`;
+      return undone === 0 ? count : `${count} · ${undone === 1 ? "1 deshecho" : `${format(undone)} deshechos`}`;
+    },
+    /** Under a mass edit while a search or a filter is on: how many of its changes they leave. */
+    batchMatching: (matching, total) => `${format(matching)} de ${format(total)} ${matching === 1 ? "coincide" : "coinciden"}`,
+    /** In the place of the list when the search and the filters leave no change. */
+    noMatches: "Ningún cambio coincide con la búsqueda y los filtros.",
   },
 
   export: {
@@ -1361,9 +1505,10 @@ export const es: Strings = {
     buttonTitle: {
       player:
         "Escribir los jugadores que muestra la lista en un archivo CSV o JSON, para una hoja de cálculo o un script",
+      staff: "Escribir el personal que muestra la lista en un archivo CSV o JSON, para una hoja de cálculo o un script",
       club: "Escribir los clubes que muestra la lista en un archivo CSV o JSON, para una hoja de cálculo o un script",
     },
-    title: { player: "Exportar jugadores", club: "Exportar clubes" },
+    title: { player: "Exportar jugadores", staff: "Exportar personal", club: "Exportar clubes" },
     scope: (entity, count) =>
       count === 0
         ? `Ningún ${nouns[entity].one} coincide con la búsqueda y los filtros.`
@@ -1379,6 +1524,7 @@ export const es: Strings = {
       csvSemicolon: "Para Excel donde los decimales se escriben con coma: en español, turco o alemán, por ejemplo",
       json: {
         player: "Para scripts: las posiciones, los atributos y la personalidad como objetos propios",
+        staff: "Para scripts: los atributos, la personalidad y el contrato como objetos propios",
         club: "Para scripts: la afición, las instalaciones, el estadio y las finanzas como objetos propios",
       },
     },
@@ -1387,8 +1533,12 @@ export const es: Strings = {
         "De cada jugador: habilidades, posiciones y valoraciones por posición, atributos en la escala de 1 a 20 " +
         "(también los ocultos), personalidad, reputación, partidos internacionales, y contrato con sus cláusulas, " +
         "con la fecha del juego. El dinero va en libras, como lo guarda el juego. No cambia nada en el juego.",
+      staff:
+        "De cada empleado: puesto y club, habilidades, atributos en la escala de 1 a 20, personalidad, reputación, y " +
+        "contrato (salario y fechas), con la fecha del juego. El dinero va en libras, como lo guarda el juego. No cambia " +
+        "nada en el juego.",
       club:
-        "De cada club: reputación, año de fundación, abonados, seguidores en redes sociales, composición y rasgos de " +
+        "De cada club: país, liga, reputación, año de fundación, abonados, seguidores en redes sociales, composición y rasgos de " +
         "la afición, instalaciones, estadio y finanzas (saldo, presupuesto de fichajes, gasto y presupuesto salarial " +
         "por semana y precio de la entrada), con la fecha del juego. FM guarda las finanzas solo de los clubes de " +
         "las ligas en juego. El dinero va en libras, como lo guarda el juego. No cambia nada en el juego.",
@@ -1407,6 +1557,25 @@ export const es: Strings = {
     show: "Mostrar en la carpeta",
     showTitle: "Mostrar el archivo en su carpeta",
     close: "Cerrar",
+
+    /** The export of the Changes view: a CSV file of the changes its search and filters show. */
+    changes: {
+      buttonTitle: "Escribir los cambios que muestra la lista en un archivo CSV, para una hoja de cálculo o un script",
+      title: "Exportar cambios",
+      /** What the export covers: everything the list's search and filters select, or, with none on, the whole history. */
+      scope: (count, filtering) =>
+        count === 0
+          ? "Ningún cambio coincide con la búsqueda y los filtros."
+          : filtering
+            ? `${changeCount(count)}: lo que seleccionan la búsqueda y los filtros, del más reciente al más antiguo.`
+            : `${changeCount(count)}: todo el historial de esta carrera, del más reciente al más antiguo.`,
+      contents:
+        "De cada cambio: la hora (local, con su desfase respecto a UTC), el nombre y el UID, el campo, su valor " +
+        "anterior y el nuevo tal como los guarda el juego y tal como se muestran aquí, las notas que la lista pone " +
+        "debajo, la edición masiva de la que formaba parte, cuándo se deshizo y si es de una sesión anterior y " +
+        "está en el juego. No cambia nada en el juego.",
+      done: (count, file) => `${changeCount(count)} ${count === 1 ? "exportado" : "exportados"} a ${file}`,
+    },
   },
 
   massEdit: {
@@ -1460,8 +1629,8 @@ export const es: Strings = {
     row: (position) => `Cambio ${position}`,
     field: "Campo",
     operation: "Operación",
-    operations: { set: "Fijar en", add: "Sumar", scale: "Escalar al %" },
-    values: { set: "Valor", add: "Cantidad", scale: "Porcentaje" },
+    operations: { set: "Fijar en", add: "Sumar", scale: "Escalar al %", addYears: "Sumar años" },
+    values: { set: "Valor", add: "Cantidad", scale: "Porcentaje", addYears: "Años" },
     addTitle: "Se suma a cada valor tal como se muestra; un número negativo resta",
     addPointsTitle: "Puntos porcentuales sumados a cada valor (70 % más 10 es 80 %); un número negativo resta",
     rangeHint: (min, max) => `${format(min)}–${format(max)}`,
@@ -1469,9 +1638,15 @@ export const es: Strings = {
     ofCurrent: "% del valor actual",
     percentTitle:
       "Un porcentaje del valor actual: 100 lo mantiene, 110 lo sube una décima parte, 50 lo reduce a la mitad",
+    addYearsTitle:
+      "Años sumados a cada fecha, que conserva su día y su mes; un número negativo la lleva atrás. " +
+      "El 29 de febrero pasa a ser el 28 en un año que no lo tiene",
+    years: "años",
     invalidAdd: (min, max) => `Introduce un número entero de ${format(min)} a ${format(max)}`,
     invalidPercent: (min, max) => `Introduce un porcentaje entero de ${min} a ${max}`,
-    dateSetOnly: "Una fecha solo se puede fijar",
+    invalidYears: (min: number, max: number) => `Introduce un número entero de años de ${format(min)} a ${format(max)}`,
+    dateSetOnly: "Una fecha solo se puede fijar o mover por años",
+    yearsDateOnly: "Solo una fecha se puede mover por años",
     addField: "Añadir un campo",
     addFieldFull: (max) => `Una edición masiva cambia hasta ${max} campos`,
     remove: "Quitar este campo",
@@ -1805,12 +1980,14 @@ export const es: Strings = {
   release: {
     button: "Rescindir",
     buttonTitle: "Rescindir el contrato de este jugador con su club en el juego: pasa a ser agente libre",
+    staffButtonTitle: "Rescindir el contrato de este empleado con su club en el juego: se queda sin club",
 
     // El diálogo
     title: "Rescisión",
     from: "Sale de",
     checking: "Comprobando la rescisión…",
     ready: (club) => `${club} → agente libre`,
+    staffReady: (club) => `${club} → sin empleo`,
     doesHeading: "Qué hace la rescisión",
     does: [
       "Sale de todos los equipos del club y su contrato termina: es agente libre y cualquier club puede ficharlo",
@@ -1819,11 +1996,52 @@ export const es: Strings = {
       "El historial de traspasos del juego no lo recoge",
       "Aparece en Cambios, donde deshacerla devuelve al jugador con el mismo contrato",
     ],
+    staffDoes: [
+      "Deja el personal del club al momento y su contrato termina: sin empleo, como los empleados sin club del propio juego",
+      "Nadie cobra nada",
+      "Un puesto de mánager o de director de fútbol queda vacío, para que el club lo cubra",
+      "Aparece en Cambios, donde deshacerla lo devuelve con el mismo contrato",
+    ],
 
     // El pie
     hint: "Nada cambia en el juego hasta que pulsas Rescindir.",
     release: "Rescindir",
     releasing: "Rescindiendo…",
+    cancel: "Cancelar",
+  },
+
+  rename: {
+    button: "Renombrar",
+    buttonTitle: "Cambiar los nombres de este jugador en el juego",
+
+    // El diálogo
+    title: "Renombrar",
+    loading: "Leyendo los nombres…",
+    first: "Nombre",
+    last: "Apellido",
+    common: "Nombre común",
+    commonHint:
+      "El nombre que el juego muestra en lugar del nombre y el apellido, como Pedri o Vinícius Júnior. Déjalo vacío para no poner ninguno",
+    full: "Nombre completo",
+    fullHint: "El nombre entero, tal como lo da el perfil. Déjalo vacío para no poner ninguno",
+    none: "Ninguno",
+    required: "No puede estar vacío",
+    tooLong: (max: number) => `Demasiado largo: como máximo ${max} bytes`,
+    noRoom:
+      "El juego no tiene sitio ahora mismo para otro nombre nuevo de este tipo: guarda la partida, vuelve a cargarla e inténtalo de nuevo",
+    unavailable: "El editor no puede cambiar nombres en esta versión del juego",
+    doesHeading: "Qué hace",
+    does: [
+      "El juego muestra el nombre nuevo cuando pulsas Continuar en el juego",
+      "El nombre se mantiene al guardar la partida",
+      "Un nombre, apellido o nombre común nuevo entra en las tablas de nombres del juego, donde el juego lo usa solo para este jugador",
+      "Aparece en Cambios, una línea por nombre, donde Deshacer devuelve el nombre anterior",
+    ],
+
+    // El pie
+    hint: "Nada cambia en el juego hasta que pulses Renombrar.",
+    rename: "Renombrar",
+    renaming: "Renombrando…",
     cancel: "Cancelar",
   },
 
@@ -1903,6 +2121,24 @@ export const es: Strings = {
     liftNone: "Nadie en este equipo está sancionado",
     inspireAll: "Motivar a todos",
     inspireAllTitle: "Poner la moral de todos los jugadores de este equipo en 20, la más alta",
+    maxCohesion: "Máxima cohesión",
+    maxCohesionTitle:
+      "Poner en 100, la más alta, la cohesión con el club de todos los jugadores de este equipo. El juego la muestra en la página de Dinámicas cuando avanza: pulsa Continuar en el juego",
+    cohesionNone:
+      "El editor no puede leer la cohesión de este equipo: esta versión del juego no se ha comprobado, o ninguno de sus jugadores tiene cohesión con el club",
+    cohesionWithout: (count: number) =>
+      count === 1
+        ? "1 jugador aún no tiene cohesión con el club"
+        : `${format(count)} jugadores aún no tienen cohesión con el club`,
+    maxTactics: "Táctica al máximo",
+    maxTacticsTitle:
+      "Hacer que cada jugador de este equipo conozca al máximo la táctica que juega, en las ocho áreas de la pantalla de Eficacia táctica, como lo harían semanas de entrenamiento. Los atributos no cambian. Las áreas vuelven a bajar a medida que el entrenamiento envejece, al cabo de unas seis semanas, y otra táctica necesita otra pulsación. El juego las muestra cuando avanza: pulsa Continuar en el juego",
+    tacticsNone:
+      "El editor no puede leer cuánto conoce este equipo su táctica: esta versión del juego no se ha comprobado, o el equipo no juega una táctica que elijas tú",
+    tacticsUntrained: (count: number) =>
+      count === 1
+        ? "1 jugador no entrena (por ejemplo, por lesión): su historial de entrenamiento se queda como está"
+        : `${format(count)} jugadores no entrenan (por ejemplo, por lesión): su historial de entrenamiento se queda como está`,
     refreshAll: "Recuperar a todos",
     refreshAllTitle:
       "Poner la energía y el ritmo de competición de todos los jugadores de este equipo al 100 % y dejarlos " +
@@ -1986,6 +2222,8 @@ export const es: Strings = {
       matchSharpness: "Ritmo",
       jadedness: "Fatiga",
       morale: "Moral",
+      cohesion: "Cohesión",
+      tactics: "Táctica",
       actions: "Capitanía",
     },
     sortBy: (by) => `Ordenar por ${by}`,
@@ -1999,6 +2237,8 @@ export const es: Strings = {
       matchSharpness: "ritmo de competición",
       jadedness: "fatiga",
       morale: "moral",
+      cohesion: "cohesión",
+      tactics: "familiaridad táctica",
     },
 
     // Las etiquetas tras un nombre
@@ -2006,6 +2246,11 @@ export const es: Strings = {
     injuredTitle: (count) => (count === 1 ? "1 lesión" : `${format(count)} lesiones`),
     banned: "Sancionado",
     bannedTitle: (count) => (count === 1 ? "1 sanción" : `${format(count)} sanciones`),
+    unrest: "Malestar",
+    unrestTitle: (count) =>
+      count === 1
+        ? "1 compañero tiene un motivo de descontento con él. «Quitar todo», en su perfil, lo resuelve cuando el juego avanza"
+        : `${format(count)} compañeros tienen un motivo de descontento con él. «Quitar todo», en su perfil, los resuelve cuando el juego avanza`,
     onLoan: "Cedido",
     onLoanTitle: "Cedido a otro club",
     loanee: "En préstamo",
@@ -2060,8 +2305,11 @@ export const es: Strings = {
     tabs: {
       label: "Secciones del ojeo",
       recommend: "Consejos de fichajes",
+      opportunities: "Oportunidades",
+      similar: "Jugadores parecidos",
       depth: "Fondo de plantilla",
       departures: "Jugadores a dejar salir",
+      youth: "Promoción de la cantera",
     },
     status: {
       missing: "Falta",
@@ -2137,7 +2385,7 @@ export const es: Strings = {
     how: {
       label: "¿Cómo se hace esta lista?",
       note: (rule, count) =>
-        `El ojeador mira a todos los jugadores que pueden jugar en esta posición (con valoración 10 o más), salvo los de tu club y los de otros mánagers humanos. De ellos se queda con los que ${rule}. Para los 400 que mejor encajan calcula la probabilidad de que fichen por ti y recomienda los ${count} mejores por adecuación y probabilidad juntas. Orden recomendado: 70 % adecuación y 30 % probabilidad, algo menos pasados los 30; Rotación pesa ambas por igual y Futuro cuenta también el potencial. Pulsa el título de una columna para ordenar la lista; # es el orden del ojeador.`,
+        `Jugadores con valoración 10 o más en esta posición (no de tu club ni de otros mánagers humanos) que ${rule}. Se muestran los ${count} mejores por adecuación (70 %) y probabilidad (30 %); Rotación pesa ambas por igual y Futuro cuenta también el potencial. Pulsa el título de una columna para ordenar.`,
     },
     purposeRules: {
       firstTeam: "encajan en la posición mejor que tu mejor jugador ahí",
@@ -2155,6 +2403,7 @@ export const es: Strings = {
       fit: "adecuación",
       probability: "probabilidad",
       fee: "traspaso",
+      similarity: "parecido",
     },
     backToScoutOrder: "Volver al orden del ojeador",
     showMore: (count) => `Mostrar ${format(count)} más`,
@@ -2216,6 +2465,10 @@ export const es: Strings = {
       },
       attention: "A revisar:",
       allFine: "Todas las líneas parecen equilibradas.",
+      views: { label: "Mostrar la plantilla como", pitch: "Campo", table: "Tabla" },
+      pitchLabel: "La plantilla en el campo, línea por línea",
+      coverCount: (count) => `${format(count)} pueden cubrirla`,
+      adviceFor: (position) => `Consejos de fichajes para ${position}`,
     },
     departures: {
       intro: "Jugadores que tu ojeador dejaría salir, los más urgentes primero.",
@@ -2244,6 +2497,245 @@ export const es: Strings = {
       },
       actions: { sell: "Vender", loan: "Ceder", release: "Rescindir" },
       rank: (line, rank) => `${line} · ${rank}.º`,
+    },
+    actions: {
+      column: "Acciones",
+      compare: "Comparar con tu plantilla",
+      compareLabel: (name) => `Comparar a ${name} con tu plantilla`,
+      similar: "Buscar jugadores parecidos",
+      similarLabel: (name) => `Buscar jugadores como ${name}`,
+      report: "Informe del ojeador",
+      reportLabel: (name) => `Informe del ojeador sobre ${name}`,
+      replacement: "Buscar un sustituto",
+      replacementLabel: (name) => `Buscar un sustituto para ${name}`,
+      replacementTitle: "Jugadores como él, que podrían ocupar su puesto",
+    },
+    why: {
+      freeAgent: () => "Agente libre",
+      expiring: (value) => `Su contrato termina en ${value} días`,
+      releaseClause: (value, against) =>
+        against === null
+          ? `Cláusula de rescisión de ${value}`
+          : `Cláusula de rescisión de ${value} (valor ${against})`,
+      unhappy: (value) => (value === "1" ? "Descontento en su club" : `Descontento en su club (${value} motivos)`),
+      inTheRed: (value) => `Su club está en números rojos (${value})`,
+      listed: () => "En la lista de transferibles",
+      loanListed: () => "En la lista de cedibles",
+      wonderkid: (value) => `Potencial ${value}`,
+    },
+    verdicts: {
+      better: "Mejor que tu n.º 1",
+      close: "Cerca de tu n.º 1",
+      below: "Por debajo de tu n.º 1",
+      none: "Nadie de tu plantilla juega aquí",
+    },
+    chances: { likely: "Probablemente fiche", possible: "Podría fichar", hard: "Difícil de fichar" },
+    opportunities: {
+      kindsLabel: "Listas de oportunidades",
+      kinds: {
+        bosman: "Bosman",
+        releaseClause: "Cláusulas de rescisión",
+        unhappy: "Descontentos",
+        inTheRed: "Clubes en números rojos",
+        listed: "Lista de transferibles",
+        loanListed: "Lista de cedibles",
+        wonderkid: "Promesas",
+      } satisfies Record<OpportunityKind, string>,
+      hints: {
+        bosman: "Agentes libres y contratos que terminan en menos de seis meses",
+        releaseClause: "Cláusula de rescisión por debajo de su valor",
+        unhappy: "Descontento en su club",
+        inTheRed: "Su club necesita el dinero",
+        listed: "Su club lo vendería",
+        loanListed: "Su club lo cedería",
+        wonderkid: "19 años o menos, con un gran futuro",
+      } satisfies Record<OpportunityKind, string>,
+      countLabel: "Jugadores de esta lista",
+      count: (count, more) => (more ? `${format(count)}+` : format(count)),
+      position: "Posición",
+      anyPosition: "Cualquier posición",
+      maxAge: "Edad máx.",
+      maxFee: "Traspaso máx.",
+      betterOnly: "Mejores que mi n.º 1",
+      betterOnlyTitle: "Solo jugadores que encajan en su posición mejor que tu mejor jugador ahí",
+      summary: (kind, lowest, highest, pool) =>
+        `${kind} · jugadores de habilidad ${lowest}–${highest}, en torno al nivel de tu plantilla · ${pool} revisados`,
+      how: {
+        label: "¿Cómo se hacen estas listas?",
+        note: "Jugadores cerca del nivel de tu mejor once (de 30 por debajo a 45 por encima), no de tu club ni de otros mánagers humanos, cada uno medido en su mejor posición o en la que elijas. Cada lista se ordena por adecuación y probabilidad juntas.",
+      },
+      empty: "Nadie en esta lista con estos filtros.",
+      emptyWonderkids: "Ninguna promesa con estos filtros.",
+      better: "Mejor que tu n.º 1 aquí",
+      columns: { position: "Pos", why: "Motivo" },
+    },
+    similar: {
+      intro: "Elige un jugador para encontrar otros como él: se comparan los atributos que su posición necesita.",
+      search: "Jugador con el que comparar",
+      searchPlaceholder: "Busca un jugador por nombre…",
+      noMatch: "No hay ningún jugador con ese nombre.",
+      quickPicks: "O empieza con uno de tus jugadores:",
+      change: "Elegir otro jugador",
+      reference: "Jugadores como",
+      position: "Comparar en",
+      cheaper: "Más baratos",
+      cheaperTitle: "Solo jugadores que valen menos que él",
+      younger: "Más jóvenes",
+      youngerTitle: "Solo jugadores más jóvenes que él",
+      maxFee: "Traspaso máx.",
+      value: "Valor",
+      notForSale: "No está en venta",
+      doesNotPlay: (position) => `No juega de ${position}: solo se comparan sus atributos.`,
+      summary: (candidates, shown, position) =>
+        `${candidates} jugadores juegan de ${position} · los ${shown} más parecidos`,
+      how: {
+        label: "¿Cómo se mide el parecido?",
+        note: "El ojeador compara los atributos en los que se apoyan los roles de la posición, sobre todo los clave. Dónde es fuerte un jugador y dónde es débil cuenta más que su nivel, así que uno más barato o más joven puede parecerse mucho.",
+      },
+      empty: "Nadie parecido con estos ajustes.",
+      columns: { similarity: "Parecido", value: "Valor" },
+      similarityTitle: (value) => `${format(value)} % de parecido`,
+    },
+    compare: {
+      title: "Comparar con tu plantilla",
+      hint: (position, name) => `Frente a ${name}, tu mejor jugador de ${position}. Primero, los atributos clave del rol.`,
+      noStarter: "Nadie de tu plantilla juega en esta posición.",
+      starter: "Tu n.º 1",
+      candidate: "Candidato",
+      inPossession: "Con balón",
+      outOfPossession: "Sin balón",
+      add: "Añadir un jugador",
+      addNone: "Elige de la lista…",
+      remove: (name) => `Quitar a ${name} de la comparación`,
+      removeShort: "Quitar",
+      scoutView: "La visión del ojeador",
+      rows: {
+        fit: "Adecuación",
+        position: (position) => `Como ${position}`,
+        roleRating: (role) => `Como ${role}`,
+        probability: "Probabilidad",
+        fee: "Traspaso est.",
+        wage: "Salario",
+        contract: "Contrato hasta",
+        verdict: "Veredicto",
+      },
+      ownPlayer: "Tu jugador",
+      roleAttributes: (roles) => `Atributos del rol: ${roles}`,
+      keyAttribute: "Atributo clave del rol",
+      versus: (difference) => `${difference} frente a tu n.º 1`,
+      best: "el mejor",
+      age: (age) => `${format(age)} años`,
+      allAttributes: "Todos los atributos",
+      loading: "Leyendo a los jugadores…",
+      close: "Cerrar",
+    },
+    report: {
+      title: (name) => `Informe del ojeador: ${name}`,
+      hint: "Guárdalo como imagen o cópialo para compartirlo.",
+      making: "Redactando el informe…",
+      failed: (reason) => `No se pudo hacer el informe: ${reason}`,
+      alt: (name) => `El informe del ojeador sobre ${name}`,
+      save: "Guardar como imagen",
+      savePdf: "Guardar como PDF",
+      saving: "Guardando…",
+      copy: "Copiar imagen",
+      copied: "Copiado al portapapeles.",
+      copyFailed: (reason) => `No se pudo copiar la imagen: ${reason}`,
+      similar: "Buscar jugadores parecidos",
+      saved: (file) => `Guardado como ${file}.`,
+      open: "Abrir",
+      show: "Mostrar en la carpeta",
+      close: "Cerrar",
+      heading: "Informe del ojeador",
+      age: (age) => `${format(age)} años`,
+      freeAgent: "Agente libre",
+      contract: "contrato hasta",
+      fit: "Adecuación",
+      probability: "Probabilidad",
+      fee: "Traspaso est.",
+      abilities: "HA / HP",
+      value: "Valor",
+      role: "Rol",
+      strengths: "Puntos fuertes",
+      weaknesses: "Puntos débiles",
+      profile: "Carácter",
+      note: "Nota del ojeador",
+      similarity: (value) => `${format(value)} % de parecido`,
+      footer: "Informe del ojeador de FMLibreEditor · los traspasos, salarios y probabilidades son estimaciones",
+      traits: {
+        consistent: "Regular",
+        inconsistent: "Irregular",
+        bigGames: "Jugador de grandes partidos",
+        nervous: "Nervioso en los grandes partidos",
+        injuryProne: "Propenso a las lesiones",
+        robust: "Rara vez se lesiona",
+        versatile: "Polivalente",
+        professional: "Profesional ejemplar",
+        ambitious: "Ambicioso",
+        loyal: "Leal",
+        hotHeaded: "Impulsivo",
+      },
+    },
+    /** "Promoción de la cantera": the players the game made at a club's youth intakes, by the day they joined it, and their edits. */
+    youth: {
+      intro: "Los jugadores que el juego creó en las promociones de la cantera del club y que siguen en él, por el día en que llegaron.",
+      otherClub: "Ver otro club",
+      searchLabel: "Club que ver",
+      mine: "Volver a mi club",
+      intakesLabel: "Promociones de la cantera",
+      /** A day nothing says. */
+      noDay: "Día desconocido",
+      /** `best` is a name and the potential in brackets. */
+      summary: (count, average, best) =>
+        `${count === 1 ? "1 jugador" : `${format(count)} jugadores`} · potencial medio ${average} · el mejor: ${best}`,
+      lent: (count) => (count === 1 ? "1 cedido" : `${format(count)} cedidos`),
+      how: {
+        label: "¿Cómo se hace esta lista?",
+        note: "Jugadores creados por el juego que llegaron a este club con 17 años o menos y no se formaron en ningún otro, por el día en que llegaron. Se incluyen los cedidos; los vendidos o dejados marchar, no.",
+      },
+      unmarked:
+        "El editor no sabe cómo marca esta versión del juego a los jugadores que crea: también aparecen los jóvenes del propio club que vienen de la base de datos del juego.",
+      empty: (club) => `${club} no tiene ahora jugadores de promociones de la cantera.`,
+      emptyHint: "Los jugadores de una promoción aparecen aquí mientras estén en el club. Mira otro club para ver su cantera.",
+      columns: {
+        player: "Jugador",
+        position: "Pos.",
+        born: "Nacimiento",
+        nation: "Nacionalidad",
+        city: "Ciudad de nacimiento",
+        ca: "HA",
+        pa: "HP",
+        actions: "Editar",
+      },
+      age: (age) => `${format(age)} años`,
+      joinedAt: (age) => `llegó con ${format(age)}`,
+      onLoan: (club) => `Cedido en ${club}`,
+      youthContract: "Contrato juvenil",
+      edit: (name) => `Editar a ${name}`,
+      editor: {
+        label: (name) => `Editando a ${name}`,
+        reading: "Leyendo sus valores…",
+        dateOfBirth: "Fecha de nacimiento",
+        nation: "Nacionalidad",
+        city: "Ciudad de nacimiento",
+        /** The city select of a player without a city: the game keeps none for him, and the editor sets none. */
+        noCity: "Ninguna en el juego",
+        /** Above the cities of the nation picked: they are the ones people of the save were born in. */
+        cityHint: "Ciudades donde nacieron personas de esta partida",
+        ca: "Habilidad actual",
+        pa: "Habilidad potencial",
+        save: "Guardar",
+        saving: "Guardando…",
+        cancel: "Cancelar",
+        profile: "Perfil completo",
+        profileTitle: "Posiciones, atributos y el resto, en el perfil del jugador",
+        nothing: "Nada que guardar: no se cambió ningún valor.",
+        saved: (count) => (count === 1 ? "1 cambio guardado." : `${format(count)} cambios guardados.`),
+        failed: (field, reason) => `${field}: ${reason}`,
+        invalid: (field) => `${field}: no es un valor que pueda tomar.`,
+      },
+      loading: "Leyendo las promociones de la cantera…",
+      failed: (reason) => `No se pudieron leer las promociones de la cantera: ${reason}`,
     },
     roles: {
       bgk: "Portero con pie",
@@ -2322,6 +2814,114 @@ export const es: Strings = {
       unwanted: () => "Estatus: no entra en los planes",
       listed: () => "Ya está en la lista de traspasos",
     },
+  },
+
+  /** The command palette and the names of the keys in the keyboard shortcuts (see en.ts). */
+  palette: {
+    button: "Buscar",
+    title: "Buscar o ejecutar un comando",
+    placeholder: "Buscar jugadores, personal, clubes y comandos",
+    placeholderCommands: "Buscar comandos",
+    commands: "Comandos",
+    goTo: (list: string) => `Ir a ${list}`,
+    searchList: "Buscar en esta lista",
+    editProfile: "Editar este perfil",
+    doneEditing: "Terminar de editar este perfil",
+    applyChanges: "Aplicar los cambios de este perfil",
+    showAll: (count: number, list: string) => `Ver los ${format(count)} resultados en ${list}`,
+    searching: "Buscando…",
+    empty: (query: string) => `Nada coincide con «${query}».`,
+    notConnected: "Conéctate al juego para buscar sus jugadores, su personal y sus clubes.",
+    failed: (reason: string) => `La búsqueda ha fallado: ${reason}`,
+    hintMove: "Moverse",
+    hintOpen: "Abrir",
+    hintClose: "Cerrar",
+    keys: { ctrl: "Ctrl", shift: "Mayús", enter: "Intro", escape: "Esc" },
+  },
+
+  /** "My club", the page the app opens on (see en.ts). */
+  home: {
+    nav: "Mi club",
+    loading: "Buscando tu club…",
+    failed: (reason: string) => `No se ha podido buscar tu club: ${reason}`,
+    manager: (name: string) => `Mánager: ${name}`,
+    following: "Un club que sigues",
+    clubsLabel: "Tus clubes",
+    openProfile: "Perfil del club",
+    openProfileTitle: "Abrir este club en la pestaña Clubes: instalaciones, finanzas, estadio y más",
+    noClubTitle: "No diriges ningún club en esta partida",
+    noClubText:
+      "Elige un club para seguirlo aquí: su plantilla, quién necesita atención y las acciones sobre todo el equipo.",
+    chooseAnother: "Elegir otro club",
+    searchLabel: "Club que seguir",
+    squad: "Plantilla",
+    cards: {
+      label: "Quién necesita atención",
+      lowMorale: "Moral baja",
+      tired: "Cansados",
+      contracts: "Contratos que terminan",
+      injuredHint: "Jugadores con una lesión",
+      bannedHint: "Jugadores con una sanción",
+      lowMoraleHint: (below: string) => `Jugadores con la moral por debajo de ${below}`,
+      tiredHint: (below: string) => `Jugadores con la energía por debajo de ${below}`,
+      unrestHint: "Jugadores con los que algunos compañeros están descontentos",
+      contractsHint: (months: number) => `Jugadores cuyo contrato termina en menos de ${months} meses`,
+      none: "Ninguno",
+      more: (count: number) => `y ${format(count)} más`,
+    },
+  },
+
+  /** What's new: what a version brings (see en.ts). */
+  whatsNew: {
+    title: (version: string) => `Novedades de la versión ${version}`,
+    updated: "FMLibreEditor se ha actualizado.",
+    version: (version: string) => `Versión ${version}`,
+    thanks: (names: string) => `Gracias a ${names}.`,
+    allChanges: "Todos los cambios",
+    allChangesTitle: "Abrir en GitHub las notas completas de esta versión",
+    close: "Entendido",
+    link: "Novedades",
+    command: "Novedades de esta versión",
+    versions: {
+      "0.5.2": [
+        {
+          title: "Mi club.",
+          text: "La aplicación se abre con el club que diriges: a quién hay que mirar, su dinero y las acciones de la plantilla, todo en un sitio. Si no tienes club propio, puedes seguir uno.",
+        },
+        {
+          title: "Paleta de comandos.",
+          text: "Ctrl+K (⌘K en Mac) encuentra un jugador, un miembro del personal, un club o un comando, y con los atajos te mueves entre las pestañas.",
+        },
+        {
+          title: "Ojeo.",
+          text: "Oportunidades en el mercado, jugadores parecidos a uno que dejarías marchar, una comparación con tu n.º 1 en su posición, informes de ojeadores para guardar como imagen o PDF, la plantilla sobre el campo y las promociones de la cantera.",
+        },
+        {
+          title: "Renombrar a un jugador.",
+          text: "Nombre, apellido, nombre común y nombre completo. El juego conserva el nuevo nombre en sus partidas.",
+        },
+        {
+          title: "Contratos y personal.",
+          text: "Amplía un contrato cinco años con un clic, o suma años a muchos con una edición masiva. Rescinde a un miembro del personal, o a todo el personal de un club, y recupéralos con un solo Deshacer.",
+        },
+        {
+          title: "Táctica al máximo.",
+          text: "En la pestaña Plantilla de un club, sube la familiaridad táctica del equipo al máximo. Los motivos de descontento ahora se expresan como los expresa el juego.",
+        },
+        {
+          title: "Tus cambios se conservan.",
+          text: "Los cambios de cada carrera siguen en la pestaña Cambios tras reiniciar, y puedes buscarlos, filtrarlos y exportarlos.",
+        },
+        {
+          title: "Filtros de clubes.",
+          text: "País, liga y reputación. Edición masiva y Exportar toman los clubes que muestra la lista.",
+        },
+        {
+          title: "Ruso y japonés.",
+          text: "Dos idiomas más. La actualización de Steam del 12 de noviembre también es ya una versión conocida.",
+        },
+      ],
+    } as Record<string, { title: string; text: string }[]>,
   },
 
   errors,
